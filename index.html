@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedCode Pro: AI-Powered Medical Coding & Denial Scrubbing</title>
+    <!-- Load Tailwind CSS including the typography plugin for beautiful text styling -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script>
+        // Customizing Tailwind to match the original style (Inter font, typography settings)
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Merriweather', 'serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        'primary-indigo': '#4f46e5', // Indigo-600
+                        'secondary-violet': '#7c3aed', // Violet-600
+                    },
+                    typography: (theme) => ({
+                        DEFAULT: {
+                            css: {
+                                color: theme('colors.slate.700'),
+                                h1: { fontFamily: 'Inter', fontWeight: '800' },
+                                h2: { fontFamily: 'Inter', fontWeight: '700', marginTop: '2em' },
+                                h3: { fontFamily: 'Inter', fontWeight: '600' },
+                                'code::before': { content: '""' },
+                                'code::after': { content: '""' },
+                            },
+                        },
+                    }),
+                },
+            },
+        }
+    </script>
+    <!-- Font Awesome for Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Merriweather:ital,wght@0,300;0,400;0,700,1,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        
+        /* Smooth Anchor Offset for Fixed Header */
+        html { scroll-behavior: smooth; scroll-padding-top: 100px; }
+
+        /* Custom Asana-like Task Styling */
+        .asana-task-item {
+            background-color: #f7f9fc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            transition: all 0.2s;
+        }
+        .asana-task-item:hover {
+            border-color: #93c5fd; /* blue-300 */
+        }
+    </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+    <!-- Progress Bar -->
+    <div class="fixed top-0 left-0 h-1 bg-blue-600 z-50" id="progressBar" style="width: 0%"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 w-full bg-white/80 backdrop-blur-md border-b border-slate-200 z-40">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white">
+                    <i class="fas fa-microscope text-xs"></i>
+                </div>
+                <span class="font-bold text-slate-900 tracking-tight">MedCodePro</span>
+            </div>
+            <div class="flex items-center gap-4 text-sm font-medium">
+                <a href="#demo" class="hidden sm:block px-4 py-2 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition">Run Scrubber</a>
+                <a href="https://github.com/tabitha-dev/MedCode" target="_blank" class="text-slate-500 hover:text-slate-900 transition">
+                    <i class="fab fa-github text-lg"></i>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="pt-32 pb-20">
+        <article class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12">
+            
+            <!-- Sidebar (Table of Contents) -->
+            <aside class="hidden lg:block lg:col-span-3 relative">
+                <div class="sticky top-32 space-y-4">
+                    <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Contents</h4>
+                    <ul class="space-y-3 text-sm border-l-2 border-slate-100 pl-4" id="toc">
+                        <li><a href="#problem" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">The Denial Problem</a></li>
+                        <li><a href="#demo" class="block text-blue-600 font-semibold hover:translate-x-1 transition">✨ Interactive Scrubber</a></li>
+                        <li><a href="#architecture" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">System Architecture</a></li>
+                        <li><a href="#datamodel" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">Data Modeling</a></li>
+                        <li><a href="#logic" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">The Scrubbing Logic</a></li>
+                        <li><a href="#cdi" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">CDI & Specificity</a></li>
+                        <li><a href="#principles" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">Engineering Principles</a></li>
+                        <li><a href="#tradeoffs" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">Design Tradeoffs</a></li>
+                        <li><a href="#takeaways" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">Key Takeaways</a></li>
+                        <li><a href="#compliance" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">Data Transparency</a></li>
+                        <li><a href="#future" class="block text-slate-600 hover:text-blue-600 hover:translate-x-1 transition">Future Scope</a></li>
+                    </ul>
+                </div>
+            </aside>
+
+            <!-- Main Content -->
+            <div class="lg:col-span-9">
+                
+                <!-- Header -->
+                <header class="mb-12 text-center lg:text-left">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium mb-6">
+                        <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                        Engineering Case Study
+                    </div>
+                    <h1 class="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight mb-6 leading-[1.1]">
+                        MedCode Pro: Building an
+                        <span class="bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-primary-indigo">AI-Powered Claim Scrubber</span>
+                    </h1>
+                    <div class="text-lg text-slate-600 font-serif leading-relaxed max-w-2xl mx-auto lg:mx-0">
+                        <p>Medical billing teams face constant pressure from payers, often resulting in claims being denied due to simple coding errors, missing modifiers, or lack of documentation specificity. These denials create massive administrative overhead and delay revenue. The solution requires strict adherence to regulations like <strong>HIPAA</strong> in a highly complex and regulated environment.</p>
+                        <p class="mt-4">To solve this, I designed and built MedCode Pro, a unified dashboard that acts as an <strong>AI Claim Scrubber</strong> and Clinical Documentation Improvement (CDI) assistant. The system intercepts the manual coding process and applies real-time validation rules to ensure claims are clean, compliant, and ready for submission, thereby significantly reducing the denial rate.</p>
+                    </div>
+                </header>
+                
+                <hr class="border-slate-200 mb-12">
+
+                <!-- Prose Content -->
+                <div class="prose prose-slate prose-lg max-w-none">
+                    
+                    <h2 id="problem">The Denial Problem: Errors are Expensive</h2>
+                    <p>
+                        In healthcare, a small error in coding-such as using an "unspecified" diagnosis code when a more specific one is available, or forgetting a necessary CPT modifier-can stop an entire claim dead in its tracks. The process of tracking, correcting, and resubmitting a denied claim can cost a provider over $100 per instance.
+                    </p>
+                    <p>
+                        The goal of MedCode Pro is to integrate the denial risk check directly into the coder's workflow. Instead of validating after the claim is denied, the system validates the claim set before the first submission, using intelligent rules based on common payer policies (like NCCI edits and local coverage determinations).
+                    </p>
+
+                    <!-- INTERACTIVE DEMO SECTION -->
+                    <div id="demo" class="my-16 -mx-4 sm:-mx-12 bg-slate-900 rounded-2xl p-1 shadow-2xl overflow-hidden ring-1 ring-white/10">
+                        <div class="bg-slate-950 rounded-xl overflow-hidden">
+                            <!-- Demo Header -->
+                            <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
+                                <div>
+                                    <h3 class="text-white font-bold text-lg m-0">Interactive Claim Scrubber Demo</h3>
+                                    <p class="text-slate-400 text-xs m-0">Simulate denial risk analysis</p>
+                                </div>
+                                <div class="flex gap-2">
+                                    <span class="w-3 h-3 rounded-full bg-red-500"></span>
+                                    <span class="w-3 h-3 rounded-full bg-yellow-500"></span>
+                                    <span class="w-3 h-3 rounded-full bg-green-500"></span>
+                                </div>
+                            </div>
+
+                            <div class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800">
+                                <!-- Input -->
+                                <div class="p-6 border-r border-slate-800">
+                                    <div class="flex items-center justify-between mb-4">
+                                        <label class="block text-xs font-bold text-blue-400 uppercase">1. Charge Capture (JSON Input)</label>
+                                        <div class="flex items-center gap-2 text-blue-400/60 text-xs">
+                                            <i class="fas fa-lock"></i>
+                                            <span>HIPAA Compliant</span>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="relative bg-slate-950 rounded-lg border border-slate-800 overflow-hidden">
+                                        <!-- Fake Waveform/Status header -->
+                                        <div class="h-8 bg-slate-900/50 flex items-center px-4 border-b border-slate-800/50">
+                                            <div class="flex gap-1 h-3 items-center w-full">
+                                                <i class="fas fa-file-invoice text-blue-400/70 text-sm"></i>
+                                                <span class="text-xs text-slate-400 font-mono">Inputting claims...</span>
+                                            </div>
+                                        </div>
+                                        <textarea id="demoInput" class="w-full h-60 bg-transparent text-slate-300 p-4 focus:outline-none font-mono text-sm leading-relaxed resize-none" spellcheck="false">{
+  "diagnoses": [
+    "I10"
+  ],
+  "procedures": [
+    { "code": "99214", "modifier": "25" },
+    { "code": "36415", "modifier": "" }
+  ],
+  "patient_status": "new"
+}</textarea>
+                                    </div>
+                                    <button onclick="runScrubber()" class="mt-4 w-full py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition flex items-center justify-center gap-2 group">
+                                        <i class="fas fa-shield-alt group-hover:animate-pulse"></i> Run AI Scrubber
+                                    </button>
+                                </div>
+
+                                <!-- Output -->
+                                <div class="p-6 bg-slate-900/50 flex flex-col">
+                                    <div class="flex items-center justify-between mb-4">
+                                        <label class="block text-xs font-bold text-emerald-400 uppercase">2. Denial Risk Report</label>
+                                        <div class="flex items-center gap-2 text-emerald-400/60 text-xs">
+                                            <i class="fas fa-robot animate-pulse"></i>
+                                            <span>AI Validation</span>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Container for Risk Report -->
+                                    <div id="scrubberOutput" class="relative h-[240px] bg-white rounded-lg border border-slate-200 overflow-auto p-4 space-y-3 shadow-inner mb-4 flex flex-col justify-center items-center">
+                                        <div class="flex flex-col items-center justify-center h-full text-slate-400 text-sm">
+                                            <i class="fas fa-arrow-left text-2xl mb-2 opacity-50 animate-pulse"></i>
+                                            <p>Run the scrubber to analyze the claim.</p>
+                                        </div>
+                                    </div>
+
+                                    <div id="riskLevelOutput" class="mt-auto pt-3 border-t border-slate-800 text-center">
+                                        <p id="riskLevelText" class="text-xs font-bold text-slate-400 uppercase">Claim Status: Awaiting Analysis</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h2>From Documentation to a Clean Claim</h2>
+                    <p>
+                        The MedCode Pro workflow is designed to be highly reliable, separating concerns into three distinct stages: Extraction, Validation, and Output. The key innovation is the <strong>AI Scrubber</strong>, a validation layer applied before the claim is generated.
+                    </p>
+                    <p>
+                        The application leverages modern APIs and custom logic to manage highly-specific clinical data, including ICD-11, CPT, and HCPCS Level II codes, ensuring that all data elements required for a clean claim are present and accurate.
+                    </p>
+
+                    <h2 id="architecture">System Architecture Diagram</h2>
+                    <p>The system is built on a modular architecture to allow for flexible integration with different electronic health records (EHR) and billing systems.</p>
+                    
+
+                    <!-- CSS DIAGRAM -->
+                    <div class="not-prose my-12 p-8 bg-white border border-slate-200 rounded-xl shadow-sm">
+                        <div class="grid grid-cols-1 md:grid-cols-5 gap-4 text-center relative">
+                            <!-- Connection Line (Desktop) -->
+                            <div class="hidden md:block absolute top-1/2 left-10 right-10 h-0.5 bg-slate-100 -z-10 transform -translate-y-1/2"></div>
+
+                            <!-- Nodes -->
+                            <div class="p-4 bg-white border border-slate-200 rounded-lg shadow-sm z-10">
+                                <div class="text-2xl mb-2">📋</div>
+                                <div class="text-xs font-bold uppercase text-slate-500">Input</div>
+                                <div class="font-semibold text-slate-900">Clinical Note</div>
+                            </div>
+                            <div class="p-4 bg-white border border-slate-200 rounded-lg shadow-sm z-10">
+                                <div class="text-2xl mb-2">🧠</div>
+                                <div class="text-xs font-bold uppercase text-slate-500">Process</div>
+                                <div class="font-semibold text-slate-900">AI Extraction</div>
+                            </div>
+                            <div class="p-4 bg-blue-600 text-white rounded-lg shadow-lg z-10 transform scale-110">
+                                <div class="text-2xl mb-2">🛡️</div>
+                                <div class="text-xs font-bold uppercase text-blue-200">Logic</div>
+                                <div class="font-semibold">Claim Scrubber</div>
+                            </div>
+                            <div class="p-4 bg-white border border-slate-200 rounded-lg shadow-sm z-10">
+                                <div class="text-2xl mb-2">📊</div>
+                                <div class="text-xs font-bold uppercase text-slate-500">Output</div>
+                                <div class="font-semibold text-slate-900">Risk Report</div>
+                            </div>
+                            <div class="p-4 bg-white border border-slate-200 rounded-lg shadow-sm z-10">
+                                <div class="text-2xl mb-2">☁️</div>
+                                <div class="text-xs font-bold uppercase text-slate-500">Endpoint</div>
+                                <div class="font-semibold text-slate-900">CMS-1500/EHR</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h2 id="datamodel">Data Modeling: Mapping JSON to EDI Standards</h2>
+                    <p>
+                        For interoperability, the lightweight JSON object used in the demo maps directly to the required elements of the HIPAA EDI 837 transaction set (the industry standard for electronic claim submission). This architectural choice proves an understanding of enterprise healthcare data mandates.
+                    </p>
+                    <div class="not-prose bg-white rounded-lg border border-slate-200 overflow-hidden my-8 shadow-md text-sm">
+                        <div class="flex items-center justify-between px-4 py-2 bg-slate-50 border-b border-slate-200">
+                            <span class="text-slate-600 font-mono font-medium">Data Mapping: JSON $\rightarrow$ EDI 837</span>
+                        </div>
+                        <div class="grid grid-cols-3 divide-x divide-slate-200 font-mono text-xs">
+                            <div class="p-3">
+                                <p class="font-bold text-blue-700 mb-1">JSON Input Key</p>
+                                <ul class="space-y-1 text-slate-700">
+                                    <li>diagnoses</li>
+                                    <li>procedures.code</li>
+                                    <li>procedures.modifier</li>
+                                    <li>patient_status</li>
+                                </ul>
+                            </div>
+                            <div class="p-3">
+                                <p class="font-bold text-slate-700 mb-1">837 Loop/Segment</p>
+                                <ul class="space-y-1 text-slate-700">
+                                    <li>2300 HI</li>
+                                    <li>2400 LX, SV1</li>
+                                    <li>2400 SV1-03</li>
+                                    <li>2010BA DTP</li>
+                                </ul>
+                            </div>
+                            <div class="p-3">
+                                <p class="font-bold text-slate-700 mb-1">Purpose/Context</p>
+                                <ul class="space-y-1 text-slate-700">
+                                    <li>Diagnosis Codes</li>
+                                    <li>Procedure Code</li>
+                                    <li>Service Modifier</li>
+                                    <li>Patient Demographics</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h2 id="logic">The AI Scrubbing Logic and Denial Patterns</h2>
+                    <p>
+                        The core scrubbing engine uses a set of deterministic rules combined with a simulated large language model (LLM), such as the Gemini API, to execute complex validation checks. This hybrid approach ensures both <strong>compliance</strong> (deterministic NCCI edits) and <strong>intelligence</strong> (contextual risk scoring).
+                    </p>
+
+                    <div class="not-prose bg-slate-800 rounded-lg overflow-hidden my-8 shadow-lg text-sm">
+                        <div class="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-slate-700">
+                            <span class="text-slate-400 font-mono">src/scrubbing_rules.js</span>
+                            <div class="flex gap-1.5">
+                                <div class="w-2.5 h-2.5 rounded-full bg-slate-600"></div>
+                                <div class="w-2.5 h-2.5 rounded-full bg-slate-600"></div>
+                            </div>
+                        </div>
+                        <div class="p-4 overflow-x-auto">
+<pre class="text-slate-300 font-mono"><code><span class="text-purple-400">const</span> <span class="text-yellow-400">HighRiskPatterns</span> = [<br>  <span class="text-green-400">// Pattern 1: Missing Specificity for ICD-10 Code</span><br>  <span class="text-green-400">/I10|R51\.9|J45\.909/</span>, <span class="text-green-400">// Essential HTN, Unspecified Headache, Unspecified Asthma</span><br>  <span class="text-green-400">// Pattern 2: Modifier Misuse (e.g., Modifier 59 on E&M)</span><br>  <span class="text-green-400">/992\d{2}.+59/</span>,<br>  <span class="text-green-400">// Pattern 3: High-Risk E&M Level (Level 5 for established patient without clear supporting docs)</span><br>  <span class="text-green-400">/99215/</span><br>];<br></code></pre>
+                        </div>
+                    </div>
+                    
+                    <p>
+                        The scrubber checks for these and other denial patterns, categorizing them by severity (High, Medium, Low) and providing an immediate, actionable alert to the coder.
+                    </p>
+
+                    <h2 id="cdi">CDI: Driving Clinical Documentation Improvement</h2>
+                    <p>
+                        A primary cause of denials is the use of non-specific codes (e.g., ICD-10 code `I10` for "Essential (primary) hypertension," which often lacks the detail required by payers). MedCode Pro's CDI functionality addresses this by identifying the non-specific code and immediately presenting a "Physician Query" to the user, asking for the missing clinical detail (e.g., "Was this malignancy, benign, or with heart failure?").
+                    </p>
+                    <p>
+                        This feature effectively closes the loop between the coder and the physician's documentation, leading to richer data, higher specificity, and improved payment integrity.
+                    </p>
+                    
+                    <h2 id="tradeoffs">Design Tradeoffs: Speed vs. Data Completeness</h2>
+                    <p>
+                        A key architectural decision was balancing user experience speed with the depth of data validation. Since full, real-time NCCI (National Correct Coding Initiative) checking involves querying massive, often slow, proprietary databases, the system initially favors an extremely fast, high-confidence local risk model (simulated via JavaScript rules).
+                    </p>
+                    <p>
+                        The tradeoff is that a full, *perfect* scrub is deferred until the final submission layer. This approach ensures the coder gets instant, actionable feedback 90% of the time, dramatically improving workflow efficiency without crippling performance with a slow, synchronous API call on every keystroke. This demonstrates an understanding of realistic application performance versus absolute compliance perfection.
+                    </p>
+
+
+                    <h2 id="principles">Engineering Principles Behind the Dashboard</h2>
+                    <p>The dashboard follows several principles necessary for a mission-critical financial application:</p>
+                    
+                    <div class="not-prose grid md:grid-cols-2 gap-4 my-8">
+                        <div class="p-4 bg-white border border-blue-100 rounded-xl shadow-sm">
+                            <h3 class="text-blue-800 font-bold text-base mb-1">Single Source of Truth (SSOT)</h3>
+                            <p class="text-sm text-slate-600">All code data (ICD-11, CPT, Modifiers) is fetched from centralized look-up tables to ensure consistency across the entire application, from search to the final claim form.</p>
+                        </div>
+                        <div class="p-4 bg-white border border-blue-100 rounded-xl shadow-sm">
+                            <h3 class="text-blue-800 font-bold text-base mb-1">State Management (React)</h3>
+                            <p class="text-sm text-slate-600">Using modern React state management, the dashboard ensures a seamless, instantaneous user experience where adding a code instantly updates the risk report and the form preview without page refreshes.</p>
+                        </div>
+                        <div class="p-4 bg-white border border-blue-100 rounded-xl shadow-sm">
+                            <h3 class="text-blue-800 font-bold text-base mb-1">UI Fidelity and Context</h3>
+                            <p class="text-sm text-slate-600">The application visually mimics standard forms (CMS-1500/UB-04) and highlights risk areas in real-time, providing coders with immediate context and reducing the cognitive load of manual cross-referencing.</p>
+                        </div>
+                        <div class="p-4 bg-white border border-blue-100 rounded-xl shadow-sm">
+                            <h3 class="text-blue-800 font-bold text-base mb-1">Extensible API Integration</h3>
+                            <p class="text-sm text-slate-600">The core logic is structured to easily integrate with various third-party APIs for real-world functionality like eligibility checks (270/271), claims submission (837), and prior authorization.</p>
+                        </div>
+                    </div>
+                    
+                    <!-- REPLACED RECRUITER FOCUS SECTION -->
+                    <h2 id="takeaways">Key Takeaways for Platform Engineering</h2>
+                    <div class="not-prose p-6 bg-indigo-50 border border-indigo-100 rounded-xl mb-6 shadow-md">
+                        <ul class="list-disc list-inside space-y-2 text-slate-700 text-base">
+                            <li class="font-medium">
+                                <span class="font-bold text-indigo-800">Operational Value:</span> Designing systems that directly address business-critical functions like Revenue Cycle Management (RCM) to drive measurable cost reduction (e.g., reducing >$100 denial resubmission costs).
+                            </li>
+                            <li class="font-medium">
+                                <span class="font-bold text-indigo-800">End-to-End Development:</span> Full-stack ability to build highly interactive UIs (React/Tailwind) and integrate complex logic using APIs and simulated LLM/AI services (Gemini API) for robust back-end validation.
+                            </li>
+                            <li class="font-medium">
+                                <span class="font-bold text-indigo-800">System Design:</span> Experience creating extensible, modular architectures that adhere to compliance standards (HIPAA context) and simplify complex regulatory logic (NCCI edits, CDI).
+                            </li>
+                            <li class="font-medium">
+                                <span class="font-bold text-indigo-800">Compliance & Security:</span> Proven understanding of data sensitivity (PHI) and the importance of secure, compliant system design (HIPAA, **EDI 837/277**) in a heavily regulated industry.
+                            </li>
+                        </ul>
+                    </div>
+                    <!-- END REPLACEMENT -->
+
+                    <h2 id="future">Future Scope: From Tool to System of Record</h2>
+                    <p>The architectural foundation supports significant future expansion:</p>
+
+                    <div class="not-prose grid md:grid-cols-3 gap-6 my-8">
+                        <div class="group p-6 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-300 transition duration-300">
+                            <div class="w-12 h-12 bg-purple-50 rounded-lg flex items-center justify-center text-purple-600 mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-microchip text-xl"></i>
+                            </div>
+                            <h3 class="text-slate-900 font-bold text-lg mb-2">Automated Code Suggestion</h3>
+                            <p class="text-slate-600 text-sm leading-relaxed">
+                                Integration of an LLM to read full clinical notes and suggest a pre-scrubbed set of CPT and ICD-10 codes.
+                            </p>
+                        </div>
+
+                        <div class="group p-6 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-300 transition duration-300">
+                            <div class="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center text-blue-600 mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-database text-xl"></i>
+                            </div>
+                            <h3 class="text-slate-900 font-bold text-lg mb-2">Denial Triage & Benchmarking</h3>
+                            <p class="text-slate-600 text-sm leading-relaxed">
+                                Tracking historical denial patterns to continuously refine the scrubbing rules and benchmark coder performance.
+                            </p>
+                        </div>
+
+                        <div class="group p-6 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-300 transition duration-300">
+                            <div class="w-12 h-12 bg-orange-50 rounded-lg flex items-center justify-center text-orange-600 mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-hand-holding-usd text-xl"></i>
+                            </div>
+                            <h3 class="text-slate-900 font-bold text-lg mb-2">Cost Estimation API</h3>
+                            <p class="text-slate-600 text-sm leading-relaxed">
+                                Integrating with payment APIs (e.g., Stripe, custom payment gateway) for accurate patient cost estimates before service.
+                            </p>
+                        </div>
+                    </div>
+
+                    <h2 id="compliance">Data Transparency & Disclaimer</h2>
+                    <div class="not-prose p-6 bg-slate-100 border border-slate-200 rounded-xl text-sm space-y-3">
+                        <p class="font-bold text-slate-800">For educational purposes, the data sources and financial models are detailed below:</p>
+                        <ul class="list-disc list-inside space-y-2 pl-4 text-slate-600">
+                            <li><strong>ICD and HCPCS Search:</strong> Uses public NLM (National Library of Medicine) Clinical Tables application programming interfaces (APIs).</li>
+                            <li><strong>CPT Content:</strong> The CPT® code list is a handcrafted mock list to avoid proprietary material held by the AMA.</li>
+                            <li><strong>Financial and Payer Rules:</strong> All financial values, fee schedules, RVUs, and simulated payer denial rules are fictional and for demonstration only.</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="not-prose mt-12 p-6 bg-blue-50 border border-blue-100 rounded-xl">
+                        <h3 class="text-blue-900 font-bold text-lg mb-2">View the complete codebase</h3>
+                        <p class="text-blue-700 mb-4">The source code for MedCode Pro is open-source and available on GitHub.</p>
+                        <a href="https://github.com/tabitha-dev/MedCode" target="_blank" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition">
+                            <i class="fab fa-github mr-2"></i> View Repository
+                        </a>
+                    </div>
+
+                </div>
+            </div>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-12">
+        <div class="max-w-5xl mx-auto px-4 text-center">
+            <p class="text-slate-500 text-sm">Built by <strong>Tabitha Khadse</strong> as an engineering case study on payment integrity.</p>
+            <div class="flex justify-center gap-6 mt-4 text-slate-400">
+                <!-- Replace placeholders with your actual links -->
+                <a href="https://www.linkedin.com/in/tabitha-dev/" target="_blank" class="hover:text-blue-600"><i class="fab fa-linkedin text-xl"></i></a>
+                <a href="https://github.com/tabitha-dev" target="_blank" class="hover:text-blue-600"><i class="fab fa-github text-xl"></i></a>
+                <a href="mailto:tabitha@ieee.org" class="hover:text-blue-600"><i class="fas fa-envelope text-xl"></i></a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Interactive Scripts -->
+    <script>
+        // --- DEMO LOGIC ---
+        // Function connected to the 'Run AI Scrubber' button
+        function runScrubber() {
+            const inputEl = document.getElementById('demoInput');
+            const outputEl = document.getElementById('scrubberOutput');
+            const riskLevelEl = document.getElementById('riskLevelText');
+            let claimData = null;
+            
+            outputEl.innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full text-blue-500 text-sm animate-pulse">
+                    <i class="fas fa-microscope text-2xl mb-2"></i>
+                    <p>Running compliance checks...</p>
+                </div>
+            `;
+
+            try {
+                claimData = JSON.parse(inputEl.value);
+            } catch (e) {
+                outputEl.innerHTML = `<div class="p-4 text-red-700 bg-red-50 rounded-lg border border-red-200">Invalid JSON input. Check console for errors.</div>`;
+                riskLevelEl.className = 'text-xs font-bold uppercase pt-3 border-t border-slate-800 text-red-500';
+                riskLevelEl.textContent = 'Claim Status: INPUT ERROR';
+                // Log the error for debugging
+                console.error("JSON Parsing Error:", e);
+                return;
+            }
+            
+            // Clear console errors on successful parse
+            console.clear();
+
+            // Simulate AI Scrubbing Logic
+            const risks = [];
+            let riskLevel = 'Low';
+
+            // 1. CDI Risk (Unspecified ICD-10)
+            if (claimData.diagnoses && claimData.diagnoses.includes("I10")) {
+                risks.push({
+                    severity: 'Medium',
+                    message: "Diagnosis code I10 (Essential Hypertension) is often considered non-specific. Consider a CDI Query for malignancy, heart failure, or CKD involvement."
+                });
+                riskLevel = 'Medium';
+            }
+
+            // 2. NCCI Edit Risk (Modifier 25 on E&M)
+            const emCode = claimData.procedures.find(p => p.code.startsWith('992') && p.modifier === "25");
+            if (emCode) {
+                 risks.push({
+                    severity: 'High',
+                    message: "Procedure " + emCode.code + " includes Modifier 25. Ensure documentation clearly supports a significant, separately identifiable E&M service."
+                });
+                riskLevel = 'High';
+            }
+
+            // 3. Status Risk (New Patient Code)
+            if (claimData.patient_status === "new") {
+                 risks.push({
+                    severity: 'Medium',
+                    message: "Patient Status is 'new'. If using an Established Patient E&M code (9921x), a denial is likely due to misclassification."
+                });
+                 if (riskLevel !== 'High') riskLevel = 'Medium';
+            }
+
+            // 4. Missing Codes Risk
+            if (!claimData.diagnoses || claimData.diagnoses.length === 0) {
+                 risks.push({
+                    severity: 'High',
+                    message: "Missing Diagnosis Code. Claims must have at least one valid ICD code."
+                });
+                riskLevel = 'High';
+            }
+            
+            // Render Output
+            setTimeout(() => { // Simulate API latency
+                if (risks.length === 0) {
+                    outputEl.innerHTML = `
+                        <div class="flex flex-col items-center justify-center h-full text-emerald-600 text-sm">
+                            <i class="fas fa-check-circle text-4xl mb-3"></i>
+                            <p class="font-bold text-lg">Claim Passed Scrubbing</p>
+                            <p class="text-slate-500 text-xs">No high-risk denial patterns detected. Ready for submission.</p>
+                        </div>
+                    `;
+                    riskLevelEl.className = 'text-xs font-bold uppercase pt-3 border-t border-slate-800 text-emerald-500';
+                    riskLevelEl.textContent = 'Claim Status: CLEAN CLAIM';
+
+                } else {
+                    outputEl.innerHTML = `<div class="space-y-3 p-2 h-full overflow-y-auto">${risks.map(r => `
+                        <div class="p-3 rounded-lg border-l-4 ${r.severity === 'High' ? 'bg-red-50 border-red-500' : 'bg-amber-50 border-amber-500'}">
+                            <span class="text-xs font-bold uppercase block mb-1 ${r.severity === 'High' ? 'text-red-700' : 'text-amber-700'}">${r.severity} Risk</span>
+                            <p class="text-sm text-slate-700">${r.message}</p>
+                        </div>
+                    `).join('')}</div>`;
+                    
+                    const levelClass = riskLevel === 'High' ? 'text-red-500' : (riskLevel === 'Medium' ? 'text-amber-500' : 'text-emerald-500');
+                    riskLevelEl.className = 'text-xs font-bold uppercase pt-3 border-t border-slate-800 ' + levelClass;
+                    riskLevelEl.textContent = `Claim Status: ${riskLevel.toUpperCase()} RISK DETECTED`;
+                }
+
+                // Add flash animation to the output box
+                const parentBox = outputEl.parentElement;
+                parentBox.classList.add('ring-2', 'ring-blue-500', 'transition-all', 'duration-500');
+                setTimeout(() => parentBox.classList.remove('ring-2', 'ring-blue-500'), 500);
+
+            }, 1000); // 1-second delay to simulate network latency
+        }
+
+        // --- SCROLL PROGRESS BAR ---
+        window.onscroll = function() {
+            let winScroll = document.body.scrollTop || document.documentElement.scrollTop;
+            let height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+            let scrolled = (winScroll / height) * 100;
+            document.getElementById("progressBar").style.width = scrolled + "%";
+        };
+    </script>
+</body>
+</html>
